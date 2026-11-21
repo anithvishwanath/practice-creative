@@ -8,6 +8,10 @@
 
     const API_BASE = "https://api.are.na/v2";
     const START_DATE = "2026-10-03";
+    // Exceptions to the daily pick: local date -> Are.na block id. Wins over the formula and any pinned pick.
+    const OVERRIDES = {
+      "2026-11-21": 21940737,
+    };
     const CACHE_KEY = "pc:channel";
     const CACHE_MAX_AGE = 12 * 60 * 60 * 1000;
     const PIN_PREFIX = "pc:day:";
@@ -154,6 +158,10 @@
     // stubs) and steps past any Channel block, so one block can be fetched on its own.
     function pickFrom(list, key) {
       if (!list || !list.length) return null;
+      if (OVERRIDES[key]) {
+        const forced = list.find((b) => b.id === OVERRIDES[key]);
+        if (forced) return forced;
+      }
       const start = dayIndex(key) % list.length;
       for (let i = 0; i < list.length; i++) {
         const b = list[(start + i) % list.length];
@@ -188,7 +196,7 @@
 
     function resolveBlock(key) {
       if (key !== todayKey()) return blockFor(key);
-      const pinned = lsGet(PIN_PREFIX + key);
+      const pinned = OVERRIDES[key] ? null : lsGet(PIN_PREFIX + key);
       if (pinned) {
         const found = blocks.find((b) => String(b.id) === pinned);
         if (found) return found;
@@ -631,6 +639,10 @@
     // instead of the whole channel. Uses the same pick rule as the full list.
     async function fetchTodayBlockFast(key) {
       try {
+        if (OVERRIDES[key]) {
+          const res = await fetch(`${API_BASE}/blocks/${OVERRIDES[key]}`);
+          if (res.ok) return slimBlock(await res.json());
+        }
         const meta = await fetch(`${API_BASE}/channels/${CONFIG.slug}?user=${CONFIG.user}&per=1`).then((r) => r.json());
         const length = meta?.length;
         if (!length) return null;
@@ -711,7 +723,7 @@
       let block = null;
       try {
         if (isToday && !hasCachedChannel() && !blocks) {
-          const pinnedId = lsGet(PIN_PREFIX + key);
+          const pinnedId = OVERRIDES[key] ? null : lsGet(PIN_PREFIX + key);
           block = await fetchTodayBlockFast(key);
           if (block && pinnedId && String(block.id) !== pinnedId) block = null; // keep a pinned pick stable
           if (block) lsSet(PIN_PREFIX + key, String(block.id));
@@ -853,7 +865,7 @@
       if (parseRoute().name !== "today") return;
       try {
         const cached = JSON.parse(lsGet(CACHE_KEY));
-        const pinned = lsGet(PIN_PREFIX + todayKey());
+        const pinned = OVERRIDES[todayKey()] ? null : lsGet(PIN_PREFIX + todayKey());
         const list = cached?.blocks;
         if (cached?.v !== 2 || !Array.isArray(list) || !list.length) return;
         const block = pinned
