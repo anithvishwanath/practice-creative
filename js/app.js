@@ -165,7 +165,7 @@
       const start = dayIndex(key) % list.length;
       for (let i = 0; i < list.length; i++) {
         const b = list[(start + i) % list.length];
-        if (isDisplayableBlock(b)) return b;
+        if (isEligible(b)) return b;
       }
       return null;
     }
@@ -199,7 +199,7 @@
       const pinned = OVERRIDES[key] ? null : lsGet(PIN_PREFIX + key);
       if (pinned) {
         const found = blocks.find((b) => String(b.id) === pinned);
-        if (found) return found;
+        if (found && isEligible(found)) return found;
       }
       const block = blockFor(key);
       if (block) lsSet(PIN_PREFIX + key, String(block.id));
@@ -210,6 +210,11 @@
 
     function isDisplayableBlock(block) {
       return block.class !== "Channel";
+    }
+
+    // The daily pick skips Channel blocks, and Link blocks (the site never sends anyone off-site as the day's block).
+    function isEligible(block) {
+      return isDisplayableBlock(block) && block.class !== "Link";
     }
 
     function filterDisplayableBlocks(contents) {
@@ -647,12 +652,12 @@
         const length = meta?.length;
         if (!length) return null;
         const start = dayIndex(key) % length;
-        for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 8; i++) {
           const page = ((start + i) % length) + 1;
           const res = await fetch(`${API_BASE}/channels/${CONFIG.slug}/contents?per=1&page=${page}&sort=position&direction=asc`);
           if (!res.ok) return null;
           const item = (await res.json()).contents?.[0];
-          if (item && isDisplayableBlock(item)) return slimBlock(item);
+          if (item && isEligible(item)) return slimBlock(item);
         }
       } catch (err) {
         console.error(err);
