@@ -22,8 +22,8 @@
   <div class="side-preview" id="side-preview" aria-hidden="true" hidden></div>
 
   <main class="page" id="page">
-    <h1 class="page-title" id="page-title"></h1>
-    <div class="block-slot" id="block-slot" aria-live="polite"></div>
+    <h1 class="page-title" id="page-title" tabindex="-1"></h1>
+    <div class="block-slot" id="block-slot"></div>
     <div class="credit" id="credit" hidden></div>
     <nav class="daynav" id="daynav" aria-label="Neighbouring days" hidden></nav>
     <p class="note" id="note" hidden></p>
@@ -33,6 +33,7 @@
   <dialog class="image-lightbox" id="image-lightbox" aria-label="Full size image">
     <button type="button" class="image-lightbox__close" id="image-lightbox-close" aria-label="Close">×</button>
     <img class="image-lightbox__img" id="image-lightbox-img" alt="" />
+    <p class="image-lightbox__error" id="image-lightbox-error" role="alert" hidden>This image couldn’t be loaded.</p>
   </dialog>
 
 </body>

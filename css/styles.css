@@ -89,6 +89,19 @@
     .logo:hover,
     .nav-link:hover { color: var(--ink); }
 
+    /* Bigger hit areas than the 13px text, without moving anything. */
+    .logo,
+    .nav-link,
+    .credit a { position: relative; }
+
+    .logo::after,
+    .nav-link::after,
+    .credit a::after {
+      content: "";
+      position: absolute;
+      inset: -12px -6px;
+    }
+
     /* Page column */
     .page {
       display: flex;
@@ -96,6 +109,8 @@
       align-items: center;
       padding: clamp(112px, 18vh, 160px) 24px 96px;
     }
+
+    .page-title:focus { outline: none; }
 
     .page-title {
       display: flex;
@@ -406,6 +421,7 @@
     .archive[hidden] { display: none; }
 
     .archive-month {
+      font-weight: 400;
       padding: 28px 0 10px;
       font-family: var(--sans);
       font-size: 12.5px;
@@ -431,8 +447,8 @@
 
     /* Older days sit further behind frosted glass; hover or focus brings a row into focus. */
     .archive-text {
-      filter: blur(min(calc(1px + var(--i, 0) * .2px), 2.5px));
-      opacity: max(.55, calc(1 - var(--i, 0) * .04));
+      filter: blur(min(calc(1px + var(--i, 0) * .2px), 1.5px));
+      opacity: max(.8, calc(1 - var(--i, 0) * .04));
       transition: filter .2s var(--ease), opacity .2s var(--ease);
     }
 
@@ -531,7 +547,7 @@
     .side-month { transition: opacity .5s var(--ease); }
 
     .sidebar:not(:hover):not(:focus-within) .side-month:not(:first-child) {
-      opacity: .55;
+      opacity: .8;
       transition-duration: 1s;
     }
 
@@ -542,7 +558,7 @@
       padding: 3px 0;
       color: var(--ink);
       text-decoration: none;
-      filter: blur(min(calc(var(--i, 0) * .15px), 3px));
+      filter: blur(min(calc(var(--i, 0) * .15px), 2px));
       /* Timings follow errant.quest's nav: clears in 0.5s, recedes over 1s. */
       transition: filter .5s var(--ease), opacity .5s var(--ease);
     }
@@ -553,7 +569,7 @@
 
     /* At rest the whole index recedes; today and the day on screen stay put. */
     .sidebar:not(:hover):not(:focus-within) .side-row:not(.is-today):not([aria-current="page"]) {
-      opacity: .55;
+      opacity: .8;
     }
 
     .side-preview {
@@ -652,11 +668,11 @@
       top: 16px;
       right: 16px;
       z-index: 1;
-      width: 36px;
-      height: 36px;
+      width: 44px;
+      height: 44px;
       padding: 0;
       font-family: var(--sans);
-      font-size: 20px;
+      font-size: 22px;
       line-height: 1;
       border: none;
       border-radius: 50%;
@@ -679,6 +695,22 @@
     }
 
     .image-lightbox__img.is-ready { opacity: 1; }
+
+    .image-lightbox__error {
+      padding: 16px 20px;
+      background: var(--card);
+      box-shadow: var(--ring);
+      font-size: 13px;
+      color: var(--ink);
+    }
+
+    .image-lightbox__error[hidden] { display: none; }
+
+    /* Users who ask for more contrast get the index without the fog. */
+    @media (prefers-contrast: more) {
+      .archive-text, .side-row, .side-month { filter: none !important; opacity: 1 !important; }
+      :root { --muted: var(--ink); --chrome: var(--ink); }
+    }
 
     @media (max-width: 640px) {
       .topbar { padding: 22px 24px; }

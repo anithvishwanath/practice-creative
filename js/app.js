@@ -44,6 +44,7 @@
     const imageLightbox = document.getElementById("image-lightbox");
     const imageLightboxImg = document.getElementById("image-lightbox-img");
     const imageLightboxClose = document.getElementById("image-lightbox-close");
+    const imageLightboxError = document.getElementById("image-lightbox-error");
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: "long" });
@@ -69,6 +70,16 @@
     function blockImageFullUrl(block) {
       if (!block.image) return null;
       return block.image.original?.url || block.image.large?.url || block.image.display?.url;
+    }
+
+    // Alt text: the block's description, else a title someone actually wrote (never a generated filename).
+    function blockAlt(block) {
+      return stripHtml(block.description_html) || block.title || "";
+    }
+
+    function expandLabel(block) {
+      const alt = blockAlt(block);
+      return alt ? `${alt} (view full size)` : "View full size";
     }
 
     function blockTitle(block) {
@@ -334,8 +345,8 @@
 
       if (type === "Image" && imgUrl) {
         const fullUrl = blockImageFullUrl(block) || imgUrl;
-        return `<button type="button" class="image-expand" data-full-url="${escapeAttr(fullUrl)}" aria-label="View full size">
-          <img src="${escapeAttr(imgUrl)}" alt="${escapeAttr(blockTitle(block))}" />
+        return `<button type="button" class="image-expand" data-full-url="${escapeAttr(fullUrl)}" aria-label="${escapeAttr(expandLabel(block))}">
+          <img src="${escapeAttr(imgUrl)}" alt="${escapeAttr(blockAlt(block))}" />
         </button>`;
       }
 
@@ -375,14 +386,17 @@
 
       if (type === "Attachment" && imgUrl) {
         const href = block.attachment?.url;
-        const img = `<img src="${escapeAttr(imgUrl)}" alt="${escapeAttr(blockTitle(block))}" />`;
+        const img = `<img src="${escapeAttr(imgUrl)}" alt="${escapeAttr(blockAlt(block))}" />`;
         return href
           ? `<a class="block-thumb is-pdf" href="${escapeAttr(href)}" target="_blank" rel="noopener">${img}</a>`
           : `<div class="block-thumb is-pdf">${img}</div>`;
       }
 
       if (imgUrl) {
-        return `<img class="block-fallback-img" src="${escapeAttr(imgUrl)}" alt="${escapeAttr(blockTitle(block))}" />`;
+        const fullUrl = blockImageFullUrl(block) || imgUrl;
+        return `<button type="button" class="image-expand" data-full-url="${escapeAttr(fullUrl)}" aria-label="${escapeAttr(expandLabel(block))}">
+          <img src="${escapeAttr(imgUrl)}" alt="${escapeAttr(blockAlt(block))}" />
+        </button>`;
       }
 
       return `<p class="block-title">${escapeHtml(blockTitle(block))}</p>`;
@@ -537,7 +551,7 @@
         if (monthId !== lastMonth) {
           lastMonth = monthId;
           const label = d.getFullYear() === today.getFullYear() ? monthFmt.format(d) : monthYearFmt.format(d);
-          html += `<div class="archive-month">${escapeHtml(label)}</div>`;
+          html += `<h2 class="archive-month">${escapeHtml(label)}</h2>`;
         }
         const key = dateKey(d);
         const block = blockFor(key);
@@ -561,6 +575,7 @@
       imageLightboxImg.removeAttribute("src");
       imageLightboxImg.alt = "";
       imageLightboxImg.classList.remove("is-ready");
+      imageLightboxError.hidden = true;
     }
 
     function openImageLightbox(fullUrl, alt) {
@@ -568,6 +583,7 @@
       imageLightboxImg.classList.remove("is-ready");
       imageLightboxImg.removeAttribute("src");
       imageLightboxImg.alt = alt;
+      imageLightboxError.hidden = true;
       imageLightbox.showModal();
 
       const loader = new Image();
@@ -577,7 +593,10 @@
         imageLightboxImg.classList.add("is-ready");
       };
       loader.onload = reveal;
-      loader.onerror = reveal;
+      loader.onerror = () => {
+        if (loadId !== lightboxLoadId) return;
+        imageLightboxError.hidden = false;
+      };
       loader.src = fullUrl;
     }
 
@@ -703,7 +722,7 @@
       try { return JSON.parse(lsGet(CACHE_KEY))?.v === 2; } catch { return false; }
     }
 
-    async function render({ animate = false } = {}) {
+    async function render({ animate = false, focus = false } = {}) {
       const token = ++renderToken;
       const route = parseRoute();
 
@@ -737,6 +756,7 @@
       if (route.name === "archive") {
         sidebarEl.hidden = true;
         pageTitle.textContent = "Archive";
+        if (focus) pageTitle.focus({ preventScroll: true });
         document.title = "Archive · Practice / Creative";
         blockSlot.hidden = true;
         try { await loadBlocks(); } catch (err) { console.error(err); }
@@ -755,6 +775,7 @@
       const keyDate = parseKey(key);
       pageTitle.innerHTML = `<span class="date-day">${escapeHtml(weekdayFormat.format(keyDate))}<span class="sr-only">,</span></span> <span class="date-main">${escapeHtml(dayMonthFormat.format(keyDate))}</span>`;
       document.title = `${dateFormat.format(keyDate)} · Practice / Creative`;
+      if (focus) pageTitle.focus({ preventScroll: true });
 
       const doAnimate = isToday && animate && !reducedMotion.matches;
       if (doAnimate) {
@@ -892,7 +913,7 @@
       const btn = e.target.closest(".image-expand");
       if (!btn) return;
       const img = btn.querySelector("img");
-      openImageLightbox(btn.dataset.fullUrl, img?.alt || "Image");
+      openImageLightbox(btn.dataset.fullUrl, img?.alt || "");
     });
 
     imageLightboxClose.addEventListener("click", closeImageLightbox);
@@ -912,7 +933,7 @@
       window.scrollTo({ top: 0, behavior: reducedMotion.matches ? "auto" : "smooth" });
     });
 
-    window.addEventListener("hashchange", () => render({ animate: false }));
+    window.addEventListener("hashchange", () => render({ animate: false, focus: true }));
 
     // Retry after a failed load, by button or when the connection comes back.
     const retry = (e) => { if (e.target.closest("[data-retry]")) render({ animate: false }); };
