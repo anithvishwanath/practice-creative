@@ -30,6 +30,11 @@
     const blockSlot = document.getElementById("block-slot");
     const creditEl = document.getElementById("credit");
     const noteEl = document.getElementById("note");
+    const dayNavEl = document.getElementById("daynav");
+    let lastRoute = null;
+    let savedArchiveScroll = null;
+    let loadFailed = false;
+    history.scrollRestoration = "manual";
     const archiveEl = document.getElementById("archive");
     const sidebarEl = document.getElementById("sidebar");
     const previewEl = document.getElementById("side-preview");
@@ -440,8 +445,18 @@
           <span class="side-day">${d.getDate()}</span><span class="side-rule"></span><span class="side-type">${escapeHtml(blockTypeLabel(block))}</span>
         </a>`;
       }
+      const keepTop = sidebarEl.scrollTop;
       sidebarEl.innerHTML = html;
       sidebarEl.hidden = false;
+      sidebarEl.scrollTop = keepTop;
+      // Keep the day on screen in view (e.g. a deep link to an older day).
+      const active = sidebarEl.querySelector('[aria-current="page"]');
+      if (active && sidebarEl.clientHeight) {
+        const top = active.offsetTop, h = sidebarEl.clientHeight;
+        if (top < sidebarEl.scrollTop + 28 || top > sidebarEl.scrollTop + h - 56) {
+          sidebarEl.scrollTop = Math.max(0, top - h / 2);
+        }
+      }
       if (late && firstShow && !reducedMotion.matches) {
         sidebarEl.classList.remove("is-in");
         sidebarEl.classList.add("fade");
@@ -629,6 +644,8 @@
       noteEl.innerHTML = "";
       archiveEl.hidden = true;
       archiveEl.innerHTML = "";
+      dayNavEl.hidden = true;
+      dayNavEl.innerHTML = "";
       pageTitle.classList.remove("fade", "is-in");
       blockSlot.classList.remove("fade", "is-in");
       creditEl.classList.remove("fade", "is-in");
@@ -636,8 +653,25 @@
     }
 
     function showError() {
-      noteEl.innerHTML = `Today’s block couldn’t be loaded. <a href="${escapeAttr(CONFIG.channelUrl)}" target="_blank" rel="noopener">Open the channel on Are.na</a>`;
+      loadFailed = true;
+      noteEl.innerHTML = `This day’s block couldn’t be loaded. <button type="button" data-retry>Try again</button> · <a href="${escapeAttr(CONFIG.channelUrl)}" target="_blank" rel="noopener">Open the channel on Are.na</a>`;
       noteEl.hidden = false;
+    }
+
+    function renderDayNav(key) {
+      const d = parseKey(key);
+      const prevKey = dateKey(addDays(d, -1));
+      const nextKey = dateKey(addDays(d, 1));
+      const today = todayKey();
+      const prev = prevKey >= START_DATE ? `<a rel="prev" href="#/${prevKey}">← Earlier</a>` : "<span></span>";
+      const next = nextKey === today ? `<a rel="next" href="#/">Later →</a>`
+        : nextKey < today ? `<a rel="next" href="#/${nextKey}">Later →</a>` : "<span></span>";
+      dayNavEl.innerHTML = prev + next;
+    }
+
+    function stepDay(rel) {
+      const a = dayNavEl.querySelector(`a[rel="${rel}"]`);
+      if (a) location.hash = a.getAttribute("href");
     }
 
     // First visit (no cached channel): fetch just today's block (two tiny requests)
@@ -678,6 +712,13 @@
         return;
       }
 
+      // Remember where the archive was scrolled, so coming back lands in the same place.
+      const restoreArchive = route.name === "archive" && lastRoute !== "archive" ? savedArchiveScroll : null;
+      if (lastRoute === "archive" && route.name !== "archive") savedArchiveScroll = window.scrollY;
+      if (route.name === "today") savedArchiveScroll = null;
+      lastRoute = route.name;
+      loadFailed = false;
+
       closeImageLightbox();
       needsRender = false;
       const isToday = route.name === "today";
@@ -701,8 +742,13 @@
         try { await loadBlocks(); } catch (err) { console.error(err); }
         if (token !== renderToken) return;
         archiveEl.hidden = false;
-        if (blocks) renderArchive();
-        else archiveEl.innerHTML = `<p class="archive-empty">The archive couldn’t be loaded.</p>`;
+        if (blocks) {
+          renderArchive();
+          if (restoreArchive) window.scrollTo(0, restoreArchive);
+        } else {
+          loadFailed = true;
+          archiveEl.innerHTML = `<p class="archive-empty">The archive couldn’t be loaded. <button type="button" data-retry>Try again</button></p>`;
+        }
         return;
       }
 
@@ -753,6 +799,7 @@
       blockSlot.innerHTML = renderBlock(block);
       revealImages(blockSlot, doAnimate ? 1.3 : 0.7);
       creditEl.innerHTML = renderCredit(block);
+      renderDayNav(key);
 
       // Fill the channel cache once the image is out of the way, so it doesn't compete for bandwidth.
       if (!blocks) {
@@ -788,6 +835,7 @@
         await Promise.all([imageReady, wait(quick ? 350 : 0)]);
         if (token !== renderToken) return;
         creditEl.hidden = false;
+        dayNavEl.hidden = false;
         if (quick) fadeIn(creditEl, 0.4, 4);
         pageReady = true;
         return;
@@ -801,6 +849,7 @@
       await Promise.all([wait(1100), imageReady]);
       if (token !== renderToken) return;
       creditEl.hidden = false;
+      dayNavEl.hidden = false;
       fadeIn(creditEl, 0.9);
       await wait(900);
       if (token !== renderToken) return;
@@ -864,6 +913,21 @@
     });
 
     window.addEventListener("hashchange", () => render({ animate: false }));
+
+    // Retry after a failed load, by button or when the connection comes back.
+    const retry = (e) => { if (e.target.closest("[data-retry]")) render({ animate: false }); };
+    noteEl.addEventListener("click", retry);
+    archiveEl.addEventListener("click", retry);
+    window.addEventListener("online", () => { if (loadFailed) render({ animate: false }); });
+
+    // ← earlier day, → later day.
+    document.addEventListener("keydown", (e) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      if (imageLightbox.open || dayNavEl.hidden) return;
+      if (e.target.closest("input, textarea, select, [contenteditable]")) return;
+      stepDay(e.key === "ArrowLeft" ? "prev" : "next");
+    });
 
     // Warm visit: start downloading today's image before the render pipeline runs.
     function preloadTodayImage() {

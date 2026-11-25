@@ -199,6 +199,43 @@
 
     .note[hidden] { display: none; }
 
+    .note button,
+    .archive-empty button {
+      margin-left: 6px;
+      padding: 0 0 1px;
+      font: inherit;
+      color: var(--ink);
+      background: none;
+      border: none;
+      border-bottom: 1px solid var(--underline);
+      cursor: pointer;
+    }
+
+    .note button:hover,
+    .archive-empty button:hover { border-bottom-color: var(--ink); }
+
+    /* Previous / next day: for screens too narrow for the sidebar. */
+    .daynav {
+      display: flex;
+      justify-content: space-between;
+      width: min(320px, 100%);
+      margin-top: 36px;
+    }
+
+    .daynav[hidden] { display: none; }
+    .daynav:not([hidden]) { animation: preview-in .6s var(--ease) both; }
+
+    .daynav a {
+      padding: 12px 0;
+      color: var(--chrome);
+      text-decoration: none;
+      transition: color .15s var(--ease);
+    }
+
+    .daynav a:hover { color: var(--ink); }
+
+    @media (min-width: 1360px) { .daynav { display: none; } }
+
     .note a {
       color: var(--ink);
       text-decoration: none;
