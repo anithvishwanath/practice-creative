@@ -49,6 +49,8 @@
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: "long" });
     const dayMonthFormat = new Intl.DateTimeFormat(undefined, { day: "numeric", month: "long" });
+    // Dates outside the current year carry it, so an old day isn't ambiguous.
+    const yearSuffix = (d) => (d.getFullYear() === new Date().getFullYear() ? "" : ` ${d.getFullYear()}`);
     const dateFormat = {
       // Always "Saturday, 3 October" / "Saturday, October 3": comma after the weekday in every locale.
       format: (d) => `${weekdayFormat.format(d)}, ${dayMonthFormat.format(d)}`,
@@ -773,8 +775,8 @@
       }
 
       const keyDate = parseKey(key);
-      pageTitle.innerHTML = `<span class="date-day">${escapeHtml(weekdayFormat.format(keyDate))}<span class="sr-only">,</span></span> <span class="date-main">${escapeHtml(dayMonthFormat.format(keyDate))}</span>`;
-      document.title = `${dateFormat.format(keyDate)} · Practice / Creative`;
+      pageTitle.innerHTML = `<span class="date-day">${escapeHtml(weekdayFormat.format(keyDate))}<span class="sr-only">,</span></span> <span class="date-main">${escapeHtml(dayMonthFormat.format(keyDate) + yearSuffix(keyDate))}</span>`;
+      document.title = `${dateFormat.format(keyDate)}${yearSuffix(keyDate)} · Practice / Creative`;
       if (focus) pageTitle.focus({ preventScroll: true });
 
       const doAnimate = isToday && animate && !reducedMotion.matches;
@@ -949,6 +951,29 @@
       if (e.target.closest("input, textarea, select, [contenteditable]")) return;
       stepDay(e.key === "ArrowLeft" ? "prev" : "next");
     });
+
+    // Swipe right for the earlier day, left for the later one.
+    let swipeStart = null;
+    document.addEventListener("touchstart", (e) => {
+      swipeStart = null;
+      if (e.touches.length !== 1 || imageLightbox.open || dayNavEl.hidden) return;
+      if (window.visualViewport?.scale > 1.01) return; // panning a zoomed page
+      const { clientX: x, clientY: y } = e.touches[0];
+      if (x < 24 || x > innerWidth - 24) return; // leave the browser's edge gestures alone
+      swipeStart = { x, y, t: e.timeStamp };
+    }, { passive: true });
+    document.addEventListener("touchmove", (e) => {
+      if (e.touches.length > 1) swipeStart = null;
+    }, { passive: true });
+    document.addEventListener("touchcancel", () => { swipeStart = null; });
+    document.addEventListener("touchend", (e) => {
+      if (!swipeStart) return;
+      const dx = e.changedTouches[0].clientX - swipeStart.x;
+      const dy = e.changedTouches[0].clientY - swipeStart.y;
+      const quick = e.timeStamp - swipeStart.t < 600;
+      swipeStart = null;
+      if (quick && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) stepDay(dx > 0 ? "prev" : "next");
+    }, { passive: true });
 
     // Warm visit: start downloading today's image before the render pipeline runs.
     function preloadTodayImage() {
